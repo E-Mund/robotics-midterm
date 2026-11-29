@@ -1,3 +1,37 @@
+# Final Project: Two-Robot Victim Search
+
+## Setup
+
+Requires Ubuntu 22.04 (native or VM). Pick one install path.
+
+**Check your architecture first:** `uname -m`
+- `x86_64` (Intel Mac VM, regular PC): either path works.
+- `aarch64` (Apple Silicon Mac VM): **use pixi**. apt has no Gazebo Classic for arm64.
+
+### Option A: pixi (any architecture)
+```bash
+curl -fsSL https://pixi.sh/install.sh | bash   # then open a new terminal
+pixi run setup    # installs ROS 2 Humble + Gazebo into .pixi/, clones the explorer, builds
+pixi run start    # same as ./run.sh
+```
+
+### Option B: apt (x86_64 only)
+Install ROS 2 Humble Desktop: https://docs.ros.org/en/humble/Installation/Ubuntu-Install-Debs.html
+```bash
+./setup.sh        # clones the explorer, installs apt deps with rosdep, builds
+./run.sh
+```
+
+### Launch arguments
+`./run.sh gui:=false rviz:=false show_camera:=true tb3_0_x:=... tb3_0_y:=... tb3_0_yaw:=...`
+
+### Running in a VM
+- Give the VM at least 4 cores and 8 GB RAM, and enable 3D acceleration.
+- If Gazebo or RViz crash or show a black window: `export LIBGL_ALWAYS_SOFTWARE=1` before running.
+- If the sim is slow, run with `gui:=false` (RViz still shows everything).
+
+---
+
 # Midterm Programming Assignment
 ## Running instructions
 

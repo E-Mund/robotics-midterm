@@ -13,16 +13,20 @@ Person detection: YOLOX from OpenCV Zoo (Apache-2.0), run with cv2.dnn.
 """
 
 import os
+import threading
 
 import cv2
 from ament_index_python.packages import get_package_share_directory
 from cv_bridge import CvBridge
 import rclpy
+from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
+from rclpy.parameter import Parameter
 from rclpy.qos import qos_profile_sensor_data, QoSProfile, DurabilityPolicy
 from sensor_msgs.msg import Image, CameraInfo
 from visualization_msgs.msg import Marker
 import numpy as np
+from rclpy.duration import Duration
 from rclpy.time import Time
 from tf2_ros import Buffer, TransformListener, TransformException
 from geometry_msgs.msg import Point, PointStamped
@@ -43,7 +47,17 @@ class HumanDetector(Node):
         self.strides = [8, 16, 32]
 
         self.tf_buffer = Buffer()
-        self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.tf_node = rclpy.create_node(
+            "human_detector_tf",
+            namespace=self.get_namespace(),
+            parameter_overrides=[
+                Parameter("use_sim_time", value=self.get_parameter("use_sim_time").value)
+            ],
+        )
+        self.tf_listener = TransformListener(self.tf_buffer, self.tf_node)
+        self.tf_executor = SingleThreadedExecutor()
+        self.tf_executor.add_node(self.tf_node)
+        threading.Thread(target=self.tf_executor.spin, daemon=True).start()
 
         default_model = os.path.join(
             get_package_share_directory("midterm"),
@@ -54,6 +68,16 @@ class HumanDetector(Node):
         self.net = cv2.dnn.readNet(model_path)
 
         self.show = self.declare_parameter("show", False).value
+        self.map_frame = self.declare_parameter("map_frame", "map").value
+        self.camera_frame = self.declare_parameter(
+            "camera_frame", "camera_rgb_optical_frame"
+        ).value
+        self.odom_frame = self.declare_parameter("odom_frame", "odom").value
+        self.max_range = self.declare_parameter("max_range", 8.0).value
+        self.max_rate = self.declare_parameter("max_rate", 0.0).value
+        self.confirm_frames = self.declare_parameter("confirm_frames", CONFIRM_FRAMES).value
+        cv2.setNumThreads(self.declare_parameter("num_threads", -1).value)
+        self.last_processed = None
 
         self.create_subscription(
             Image, "camera/image_raw", self.image_callback, qos_profile_sensor_data
@@ -85,6 +109,11 @@ class HumanDetector(Node):
         self.expanded_strides = np.concatenate(self.expanded_strides)
 
     def image_callback(self, msg):
+        stamp = Time.from_msg(msg.header.stamp)
+        if self.max_rate > 0 and self.last_processed is not None:
+            if (stamp - self.last_processed).nanoseconds < 1e9 / self.max_rate:
+                return
+        self.last_processed = stamp
         img = self.bridge.imgmsg_to_cv2(msg, "bgr8")
         people = self.detect_people(img)
         located = None
@@ -102,13 +131,13 @@ class HumanDetector(Node):
             )
 
             box = (x, y, w, h)
-            loc = self.locate_person(box)
+            loc = self.locate_person(box, msg.header.stamp)
 
             if loc is not None:
                 located = loc
 
                 marker = Marker()
-                marker.header.frame_id = "map"
+                marker.header.frame_id = self.map_frame
                 marker.header.stamp = msg.header.stamp
                 marker.type = Marker.CYLINDER
                 marker.action = Marker.ADD
@@ -132,7 +161,7 @@ class HumanDetector(Node):
         self.confirm(located)
 
         if self.show:
-            cv2.imshow("camera", img)
+            cv2.imshow(self.get_namespace(), img)
             cv2.waitKey(1)
 
     def confirm(self, loc):
@@ -143,7 +172,7 @@ class HumanDetector(Node):
             return
 
         self.recent.append(loc)
-        if len(self.recent) < CONFIRM_FRAMES:
+        if len(self.recent) < self.confirm_frames:
             return
 
         x, y = np.mean(self.recent, axis=0)
@@ -207,7 +236,7 @@ class HumanDetector(Node):
     def unletterbox(self, bbox, letterbox_scale):
         return bbox / letterbox_scale
 
-    def locate_person(self, box):
+    def locate_person(self, box, stamp):
         if self.K is None:
             return None
 
@@ -223,8 +252,13 @@ class HumanDetector(Node):
         )
 
         try:
-            tf = self.tf_buffer.lookup_transform(
-                "map", "camera_rgb_optical_frame", Time()
+            tf = self.tf_buffer.lookup_transform_full(
+                self.map_frame,
+                Time(),
+                self.camera_frame,
+                Time.from_msg(stamp),
+                self.odom_frame,
+                timeout=Duration(seconds=0.1),
             )
         except TransformException as e:
             self.get_logger().warn(f"no transform yet: {e}", throttle_duration_sec=2.0)
@@ -255,7 +289,7 @@ class HumanDetector(Node):
         t = -cam_pos[2] / direction[2]
         hit = cam_pos + t * direction
 
-        if np.linalg.norm(hit[:2] - cam_pos[:2]) > 8:
+        if np.linalg.norm(hit[:2] - cam_pos[:2]) > self.max_range:
             return None
 
         return float(hit[0]), float(hit[1])
@@ -270,6 +304,8 @@ def main(args=None):
         pass
     finally:
         cv2.destroyAllWindows()
+        node.tf_executor.shutdown()
+        node.tf_node.destroy_node()
         node.destroy_node()
         rclpy.try_shutdown()
 

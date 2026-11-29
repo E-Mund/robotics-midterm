@@ -1,0 +1,187 @@
+Panels:
+- Class: rviz_common/Displays
+  Name: Displays
+- Class: rviz_common/Views
+  Name: Views
+Visualization Manager:
+  Class: ''
+  Displays:
+  - Class: rviz_default_plugins/Grid
+    Name: Grid
+    Reference Frame: <Fixed Frame>
+    Plane Cell Count: 20
+    Cell Size: 1
+    Value: true
+  - Class: rviz_default_plugins/TF
+    Name: TF
+    Enabled: false
+    Value: false
+  - Class: rviz_common/Group
+    Name: tb3_0
+    Enabled: true
+    Value: true
+    Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Alpha: 0.6
+      Color Scheme: map
+      Draw Behind: true
+      Topic:
+        Depth: 1
+        History Policy: Keep Last
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Value: /tb3_0/map
+      Value: true
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Description Source: Topic
+      Description Topic:
+        Depth: 1
+        History Policy: Keep Last
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Value: /tb3_0/robot_description
+      TF Prefix: tb3_0
+      Value: true
+    - Class: rviz_default_plugins/LaserScan
+      Name: LaserScan
+      Color Transformer: FlatColor
+      Color: 0; 170; 255
+      Size (m): 0.05
+      Style: Flat Squares
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+        Value: /tb3_0/scan
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Name: Plan
+      Color: 0; 170; 255
+      Line Width: 0.03
+      Line Style: Billboards
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /tb3_0/plan
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Frontiers
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /tb3_0/explore/frontiers
+      Value: true
+    - Class: rviz_default_plugins/Marker
+      Name: Person
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /tb3_0/person_marker
+      Value: true
+  - Class: rviz_common/Group
+    Name: tb3_1
+    Enabled: true
+    Value: true
+    Displays:
+    - Class: rviz_default_plugins/Map
+      Name: Map
+      Alpha: 0.6
+      Color Scheme: map
+      Draw Behind: true
+      Topic:
+        Depth: 1
+        History Policy: Keep Last
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Value: /tb3_1/map
+      Value: true
+    - Class: rviz_default_plugins/RobotModel
+      Name: RobotModel
+      Description Source: Topic
+      Description Topic:
+        Depth: 1
+        History Policy: Keep Last
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        Value: /tb3_1/robot_description
+      TF Prefix: tb3_1
+      Value: true
+    - Class: rviz_default_plugins/LaserScan
+      Name: LaserScan
+      Color Transformer: FlatColor
+      Color: 255; 140; 0
+      Size (m): 0.05
+      Style: Flat Squares
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Best Effort
+        Value: /tb3_1/scan
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Name: Plan
+      Color: 255; 140; 0
+      Line Width: 0.03
+      Line Style: Billboards
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /tb3_1/plan
+      Value: true
+    - Class: rviz_default_plugins/MarkerArray
+      Name: Frontiers
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /tb3_1/explore/frontiers
+      Value: true
+    - Class: rviz_default_plugins/Marker
+      Name: Person
+      Topic:
+        Depth: 5
+        History Policy: Keep Last
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+        Value: /tb3_1/person_marker
+      Value: true
+  Enabled: true
+  Global Options:
+    Background Color: 48; 48; 48
+    Fixed Frame: world
+    Frame Rate: 30
+  Name: root
+  Tools:
+  - Class: rviz_default_plugins/MoveCamera
+  - Class: rviz_default_plugins/Select
+  - Class: rviz_default_plugins/Measure
+  - Class: rviz_default_plugins/PublishPoint
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/TopDownOrtho
+      Name: Current View
+      Scale: 50
+      X: 0
+      Y: 0
+      Target Frame: <Fixed Frame>
+      Value: TopDownOrtho (rviz_default_plugins)
+    Saved: null
+Window Geometry:
+  Width: 1400
+  Height: 900
+  Displays:
+    collapsed: false

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4" BTCPP_version="4.10" project_name="Project">
+    <include path="Turtle1.xml"/>
+    <!-- Description of Node Models (used by Groot) -->
+    <TreeNodesModel>
+        <Action ID="Check_For_Victim" editable="true">
+            <output_port name="found" type="bool"/>
+            <output_port name="location" type="std::string"/>
+        </Action>
+        <Condition ID="Did_Teammate_Find_Victim" editable="true">
+            <input_port name="flag" type="bool"/>
+        </Condition>
+        <Action ID="Explore" editable="true"/>
+        <Action ID="Go_To_Teammate" editable="true"/>
+        <Condition ID="Is_Victim_Found" editable="true">
+            <input_port name="flag" type="bool"/>
+        </Condition>
+        <Action ID="Listen_For_Teammate" editable="true">
+            <input_port name="found" type="bool"/>
+        </Action>
+        <Action ID="Notify_Teammate" editable="true"/>
+    </TreeNodesModel>
+</root>

@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4"
+      BTCPP_version="4.10">
+  <BehaviorTree ID="Turtle1">
+    <Timeout msec="300000">
+      <Sequence>
+        <Script code="Found_Victim := false; Teammate_Found_Victim := false; Victim_Pose := &quot;(0, 0, 0)&quot;"/>
+        <ReactiveFallback>
+          <Sequence>
+            <Is_Victim_Found flag="{Found_Victim}"/>
+            <Notify_Teammate/>
+          </Sequence>
+          <Sequence>
+            <Did_Teammate_Find_Victim flag="{Teammate_Found_Victim}"/>
+            <Go_To_Teammate/>
+          </Sequence>
+          <Parallel>
+            <Listen_For_Teammate found="{Teammate_Found_Victim}"/>
+            <Check_For_Victim found="{Found_Victim}"
+                              location="{Victim_Pose}"/>
+            <Explore/>
+          </Parallel>
+        </ReactiveFallback>
+      </Sequence>
+    </Timeout>
+  </BehaviorTree>
+
+  <!-- Description of Node Models (used by Groot) -->
+  <TreeNodesModel>
+    <Action ID="Check_For_Victim"
+            editable="true">
+      <output_port name="found"
+                   type="bool"/>
+      <output_port name="location"
+                   type="std::string"/>
+    </Action>
+    <Condition ID="Did_Teammate_Find_Victim"
+               editable="true">
+      <input_port name="flag"
+                  type="bool"/>
+    </Condition>
+    <Action ID="Explore"
+            editable="true"/>
+    <Action ID="Go_To_Teammate"
+            editable="true"/>
+    <Condition ID="Is_Victim_Found"
+               editable="true">
+      <input_port name="flag"
+                  type="bool"/>
+    </Condition>
+    <Action ID="Listen_For_Teammate"
+            editable="true">
+      <input_port name="found"
+                  type="bool"/>
+    </Action>
+    <Action ID="Notify_Teammate"
+            editable="true"/>
+  </TreeNodesModel>
+
+</root>
