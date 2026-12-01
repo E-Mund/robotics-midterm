@@ -30,7 +30,7 @@ frontier_explorer:
     dp_solver_candidate_limit: 12
     dp_planning_horizon: 8
     frontier_map_optimization_enabled: true
-    goal_preemption_enabled: false
+    goal_preemption_enabled: true
     goal_preemption_min_interval_s: 2.0
     goal_skip_on_blocked_goal: true
     post_goal_settle_enabled: true
@@ -39,8 +39,8 @@ frontier_explorer:
     all_frontiers_suppressed_behavior: stay
     weight_distance_wd: 0.0
     weight_gain_ws: 0.0
-    max_linear_speed_vmax: 0.5
-    max_angular_speed_wmax: 1.0
+    max_linear_speed_vmax: 0.7
+    max_angular_speed_wmax: 1.8
     sensor_effective_range_m: 1.5
     frontier_selection_min_distance: 0.4
     frontier_visit_tolerance: 0.4

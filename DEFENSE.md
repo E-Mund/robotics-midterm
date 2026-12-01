@@ -26,9 +26,15 @@ works, and **Questions** to expect.
 18. [run.sh](#18-runsh)
 19. [Portability and setup](#19-portability-and-setup)
 20. [TF / shared frame](#20-tf--shared-frame)
-21. [Open: Behavior tree](#21-open-behavior-tree)
-22. [Open: Exploration strategy](#22-open-exploration-strategy)
-23. [Open: Victim communication](#23-open-victim-communication)
+21. [Behavior tree](#21-behavior-tree)
+22. [Exploration strategy](#22-exploration-strategy)
+23. [Victim communication](#23-victim-communication)
+24. [SLAM starts after spawn](#24-slam-starts-after-spawn)
+25. [Detector performance and timing](#25-detector-performance-and-timing)
+26. [Detection range and refinement](#26-detection-range-and-refinement)
+27. [Navigating to the victim](#27-navigating-to-the-victim)
+28. [Speeds](#28-speeds)
+29. [Test results](#29-test-results)
 
 ---
 
@@ -237,13 +243,17 @@ package supports namespaces directly (relative service and action names).
 
 ## 11. Spawn poses
 
-**What.** `tb3_0` at (-2.5, 3.5), the midterm start; `tb3_1` at
-(-2.0, -0.5), the TurtleBot3 house default, both facing +x. Position and
-heading are launch arguments (`tb3_1_x:=… tb3_1_y:=… tb3_1_yaw:=…`, yaw in
-radians).
+**What.** `tb3_0` at (-2.5, 3.5), the midterm start; `tb3_1` at (1.0, 3.0),
+both facing +x. Position and heading are launch arguments
+(`tb3_1_x:=… tb3_1_y:=… tb3_1_yaw:=…`, yaw in radians).
 
-**Why.** Known-valid free positions as a starting point. **To be revisited
-as part of the exploration strategy (entry 21).**
+**Why.** The TurtleBot3 house default for the second robot, (-2.0, -0.5),
+is outside the house in this world (checked with a top-down Gazebo render):
+that robot could never get in. (1.0, 3.0) is inside, in a different room
+from `tb3_0`, so the two start exploring different parts of the house.
+
+**Questions.** *Why not spawn next to the victim?* That would skip the
+search, which is the point of the task.
 
 ## 12. Odometry is reported in world coordinates
 
@@ -256,7 +266,7 @@ SLAM then starts each map frame aligned with odom: `tb3_0` reads
 plugin; the default reports pose from Gazebo's world state.
 
 **Relevance.** Directly affects the `world → tb3_X/map` transforms
-(entry 19). It is simulation-specific: real wheel odometry starts at zero.
+(entry 20). It is simulation-specific: real wheel odometry starts at zero.
 
 ## 13. Generated files cleanup
 
@@ -306,8 +316,8 @@ factor of 0.9–1.0 (sim seconds per wall second, measured from `/clock`).
 
 **Questions.**
 - *Why is the output still in the robot's own map frame?* Converting it into
-  the shared frame and deciding what is sent to the teammate is part of
-  entries 19 and 22.
+  the shared frame and deciding what is sent to the teammate is covered in
+  entries 20 and 23.
 
 ## 16. Detection accuracy
 
@@ -324,9 +334,8 @@ the viewing direction. Well inside the 2 m success threshold.
 lidar, SLAM and costmaps never see it. Only the cameras do, and Nav2 can
 plan a goal right on top of it.
 
-**Questions.**
-- *What if the error were larger than 2 m?* The robot would stop too far
-  away. The approach goal could be refined by re-detecting on the way in.
+**Update.** In the full mission this error was larger and systematic; see
+entry 26 for the measurements and the fix.
 
 ## 17. RViz view
 
@@ -406,17 +415,220 @@ merging (needed only if the alignment were unknown).
 
 ---
 
-## 21. Open: Behavior tree
+## 21. Behavior tree
 
-*To be written: tree structure, node types (reactive vs memory), blackboard
-keys, preemption, timeout, BT pictures for both robots.*
+**What.** One py_trees_ros tree per robot (`final/final/btree.py`), ticked
+every 100 ms. Rendered from the code in `docs/behavior_tree.png` (orange
+boxes are Sequences, Ⓜ marks memory; the octagon is the Selector):
 
-## 22. Open: Exploration strategy
+```
+Timeout 5 min
+└── Main (Sequence, memory)
+    ├── Init (Sequence, memory)
+    │   ├── Found_Victim := false
+    │   └── Teammate_Found_Victim := false
+    └── Mission (Sequence, reactive)
+        ├── Sense (Sequence, reactive)
+        │   ├── Check_For_Victim      writes Found_Victim, Victim_Pose
+        │   ├── Listen_For_Teammate   writes Teammate_Found_Victim, Teammate_Victim_Pose
+        │   └── Notify_Teammate       reads Found_Victim, Victim_Pose
+        └── React (Selector, reactive)
+            ├── I Found It (Sequence, memory)
+            │   ├── Is_Victim_Found?
+            │   └── Go_To_Victim (NavigateTo Victim_Pose)
+            ├── Teammate Found It (Sequence, memory)
+            │   ├── Did_Teammate_Find_Victim?
+            │   └── Go_To_Teammate (NavigateTo Teammate_Victim_Pose)
+            └── Search (SuccessIsRunning)
+                └── Explore
+```
 
-*To be written: how the two robots divide the house, spawn poses, and the
-measured time to find and confirm the victim.*
+**Why this shape.**
+- *Sense then React* is the standard py_trees_ros pattern: sensing leaves
+  copy the latest data into the blackboard every tick, then the decision
+  part reads it. All three sensing leaves always return SUCCESS, so React is
+  always reached.
+- *React is a reactive Selector.* Priorities are re-checked every tick: my
+  own detection beats the teammate's report, which beats searching. When a
+  report arrives, the running `Explore` is preempted (its `terminate` stops
+  the explorer) without any explicit "stop exploring" logic.
+- *`SuccessIsRunning` on Search.* The explorer reports SUCCESS when the
+  house is fully mapped; without the decorator that would end the mission
+  without the victim.
+- *Memory only where it is harmless.* `Init` runs once. The two "found it"
+  branches have memory so the condition is not re-evaluated while driving,
+  but React above them is reactive, so a higher priority branch still wins.
+- *Timeout at the root* enforces the 5-minute limit; on timeout every
+  running leaf is terminated (Nav2 goals are cancelled).
+- *Keeps ticking after success.* A robot that reached the victim keeps
+  ticking, so later, better estimates from its detector are still forwarded
+  to the teammate and it re-approaches if the estimate moves. The tree stops
+  only on failure.
 
-## 23. Open: Victim communication
+**Alternatives.** The first design (`Turtle1.xml` v1) ran Check, Listen and
+Explore in a Parallel under the Selector. Once a "found it" branch took
+over, the Parallel was no longer ticked, so new estimates and teammate
+messages never reached the blackboard. Moving sensing out of the Selector
+fixed this.
 
-*To be written: message definition, topic, who publishes and who listens,
-and how a robot ignores its own reports.*
+**Questions.**
+- *Why not a Parallel at the root?* A reactive Sequence gives a fixed order
+  (sense, then decide) every tick, which is easier to reason about.
+- *What happens if both robots see the victim?* Each takes "I Found It"
+  (own detection has priority) and both still notify each other.
+
+## 22. Exploration strategy
+
+**What.** Each robot runs its own frontier explorer on its own SLAM map
+(entry 10). `Explore` starts it through the `control_exploration` service
+and stops it in `terminate`. The two robots start in different rooms
+(entry 11).
+
+**Why.** No map merging or task allocation: two independent explorers
+starting apart already cover different parts of the house first, and the
+first detection ends the search for both.
+
+**Alternatives.** A shared merged map with frontier allocation between the
+robots: less duplicated work, but a second package and more failure points.
+
+**Evidence.** Across the final test runs (entry 29) the first detection came
+after 58–145 s.
+
+## 23. Victim communication
+
+**What.** `Notify_Teammate` publishes `geometry_msgs/PointStamped` on
+`/tb3_X/victim`, latched (transient local), in the shared `world` frame.
+`Listen_For_Teammate` subscribes to the teammate's topic
+(`/tb3_Y/victim`, set by the `teammate` parameter). A robot never listens to
+its own topic, so it cannot react to its own reports.
+
+**Why.**
+- *PointStamped:* the frame travels with the point, so the receiver
+  transforms it into its own map with tf2 (entry 20).
+- *Latched:* a report published before the teammate's subscriber is ready
+  is still delivered.
+- *Re-published on change:* each refined estimate (entry 26) is sent again,
+  and `NavigateTo` follows it.
+
+**Alternatives.** A service call (needs the teammate up, and blocks), or one
+shared topic for both robots (then each must filter out its own messages).
+
+## 24. SLAM starts after spawn
+
+**What.** Each robot's slam_toolbox is started by an `OnProcessExit`
+handler on that robot's `spawn_entity`, so it starts only after the robot
+exists in Gazebo.
+
+**Why.** Started together with everything else, slam_toolbox hung at startup
+in about 4 of 5 runs (it printed "Node using stack size" and never "Using
+solver plugin"); that robot never got a map. Gazebo's clock and the robot's
+TF are not ready yet at that point.
+
+**Evidence.** In every run since (17 headless runs plus GUI runs), both
+SLAM nodes started.
+
+## 25. Detector performance and timing
+
+**What.**
+- The camera is rewritten in the generated SDF to 640×360 at 10 Hz (the
+  stock model is 1920×1080 at 30 Hz).
+- The detector processes at most 2 images/s (`max_rate`) with 2 OpenCV
+  threads (`num_threads`).
+- TF is received on a separate node and thread, and the camera pose is
+  looked up at the image's timestamp (`lookup_transform_full` through odom).
+
+**Why.**
+- Two detectors used about 375% CPU each and starved Nav2 and SLAM. YOLOX
+  resizes every image to 640 wide anyway, so the larger image only cost
+  rendering and copying. Total CPU dropped from about 78% to 21%.
+- With TF on the same thread as YOLOX, the TF buffer fell tens of seconds
+  behind and one detection was placed at (9.17, 8.94), outside the house.
+  Using the pose at the image time means the robot's motion during inference
+  does not move the estimate.
+
+## 26. Detection range and refinement
+
+**What.** Detections farther than 3 m are ignored (`max_range`), 2
+consecutive frames confirm a detection (`confirm_frames`), and with
+`refine: true` the detector publishes a new estimate whenever it sees the
+person from at least 0.25 m closer than its best view so far.
+
+**Why (measured).** The position is found by projecting the bottom of the
+bounding box onto the floor. The camera is only about 12 cm high, so a few
+pixels of error at the feet are tens of centimetres on the floor. A robot
+spawned at known positions north of the victim (6.1, -4.4) measured:
+
+| True distance | Estimate | Error |
+|---|---|---|
+| 2.0 m | (6.14, -3.95) | 0.45 m too close |
+| 2.8 m | (6.14, -5.02) | 0.62 m too far |
+
+The error is along the line of sight and changes sign with distance. Since
+the victim's room is only visible through its north doorway, every first
+detection came from about the same place and was about 0.8 m too far south,
+often behind the room's wall, where the teammate could not reach it.
+Refinement makes the estimate converge as the finder approaches (for
+example 2.9 m → 2.2 m → 1.2 m: error 0.97 → 0.42 → 0.45 m), and the
+teammate is sent each new estimate.
+
+**Alternatives tried.**
+- *Distance from box height:* does not work here. The camera sees 35°
+  vertically from 12 cm off the floor, so the person's head is out of frame
+  closer than about 5 m and the box height is not the person's height.
+- *Lidar range:* Gazebo actors have no collision, so the lidar does not see
+  the person.
+- *Shorter range alone (2.5 m):* more accurate, but a robot passing the
+  doorway was not in range long enough and one run found nothing.
+
+## 27. Navigating to the victim
+
+**What.** `NavigateTo` (used by both "found it" branches):
+- re-reads the goal from the blackboard every tick and transforms it into
+  the robot's own map;
+- succeeds when the robot's TF position is within 1.0 m of the goal;
+- re-sends the Nav2 goal when the target moves more than 0.3 m, and retries
+  1 s after a finished or rejected goal;
+- cancels its goal in `terminate`.
+
+Nav2's global costmap is a 30 × 30 m rolling window and the planner allows
+unknown space with a 1.0 m goal tolerance.
+
+**Why.**
+- *Success from TF distance, not Nav2's result:* a goal preempted just as it
+  finished could report SUCCEEDED for the old goal; the measured distance
+  can't be wrong that way.
+- *Rolling costmap:* the teammate usually has not mapped the victim's room.
+  With the costmap the size of its own map, the goal had to be clamped to
+  the map's edge, which was often a wall, and the robot parked on the wrong
+  side of it. With a larger costmap it plans through unknown space and
+  replans as the lidar reveals walls.
+- *1.0 m planner tolerance:* goals next to walls are inside the inflation;
+  with 0.15 m the planner failed and Nav2 looped through recovery behaviours.
+- *1.0 m stopping radius:* with estimates within about 0.5 m of the true
+  position, 1.0 m keeps the robot within the 2 m success distance.
+
+## 28. Speeds
+
+**What.** Nav2 cruise speed 0.5 → 0.7 m/s and turning 1.0 → 1.8 rad/s
+(controller, behaviours and velocity smoother); the frontier explorer's
+speed parameters match. Explorer goal preemption is on.
+
+**Why.** Exploration time is mostly driving and turning towards frontiers.
+The velocity smoother has its own limits, so it must be raised too. The
+explorer uses its speed parameters only to estimate travel time when
+choosing frontiers.
+
+**Questions.** *Is 0.7 m/s realistic?* No: a real Waffle tops out at about
+0.26 m/s. This is a simulation-only setting.
+
+## 29. Test results
+
+Headless full missions with the final configuration (runs 15–17), plus a
+watched GUI run:
+
+| Run | Finder | Teammate | Result |
+|---|---|---|---|
+| 15 | tb3_1, 71 s | tb3_0, 121 s | complete |
+| 16 | tb3_1, 78 s | tb3_0, 103 s | complete |
+| 17 | tb3_1, 63 s | tb3_0 1.13 m from estimate at timeout | BT failed; physically 1.25 m from the victim |
+| GUI | | | complete |

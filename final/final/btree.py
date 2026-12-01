@@ -23,11 +23,16 @@ def create_root(ns, teammate, tf_buffer):
             "Teammate_Found_Victim := false", "Teammate_Found_Victim", False, overwrite=True),
     ])
 
+    sense = py_trees.composites.Sequence("Sense", memory=False, children=[
+        CheckForVictim("Check_For_Victim", f"{ns}/map"),
+        ListenForTeammate("Listen_For_Teammate", teammate),
+        NotifyTeammate("Notify_Teammate", tf_buffer),
+    ])
+
     i_found_it = py_trees.composites.Sequence("I Found It", memory=True, children=[
         py_trees.behaviours.CheckBlackboardVariableValue(
             "Is_Victim_Found",
             check=py_trees.common.ComparisonExpression("Found_Victim", True, operator.eq)),
-        NotifyTeammate("Notify_Teammate", tf_buffer),
         NavigateTo("Go_To_Victim", "Victim_Pose", ns, tf_buffer),
     ])
 
@@ -38,20 +43,14 @@ def create_root(ns, teammate, tf_buffer):
         NavigateTo("Go_To_Teammate", "Teammate_Victim_Pose", ns, tf_buffer),
     ])
 
-    search = py_trees.composites.Parallel(
-        "Search",
-        policy=py_trees.common.ParallelPolicy.SuccessOnAll(synchronise=False),
-        children=[
-            ListenForTeammate("Listen_For_Teammate", teammate),
-            CheckForVictim("Check_For_Victim", f"{ns}/map"),
-            Explore("Explore"),
-        ],
-    )
+    search = py_trees.decorators.SuccessIsRunning("Search", child=Explore("Explore"))
 
     react = py_trees.composites.Selector("React", memory=False,
                                          children=[i_found_it, teammate_found_it, search])
 
-    main = py_trees.composites.Sequence("Main", memory=True, children=[init, react])
+    mission = py_trees.composites.Sequence("Mission", memory=False, children=[sense, react])
+
+    main = py_trees.composites.Sequence("Main", memory=True, children=[init, mission])
 
     return py_trees.decorators.Timeout("Timeout 5 min", child=main, duration=300.0)
 
@@ -69,15 +68,21 @@ def main():
     tree.setup(node=node, timeout=15)
     start = node.get_clock().now()
 
+    reported = []
+
     def stop_when_finished(tree):
         status = tree.root.status
         if status not in (py_trees.common.Status.SUCCESS, py_trees.common.Status.FAILURE):
             return
-        elapsed = (node.get_clock().now() - start).nanoseconds / 1e9
-        result = "complete" if status == py_trees.common.Status.SUCCESS else "failed"
-        node.get_logger().info(f"mission {result} after {elapsed:.1f} s sim time")
-        node.get_logger().info("\n" + py_trees.display.unicode_tree(tree.root, show_status=True))
-        tree.timer.cancel()
+        if not reported:
+            elapsed = (node.get_clock().now() - start).nanoseconds / 1e9
+            result = "complete" if status == py_trees.common.Status.SUCCESS else "failed"
+            node.get_logger().info(f"mission {result} after {elapsed:.1f} s sim time")
+            node.get_logger().info(
+                "\n" + py_trees.display.unicode_tree(tree.root, show_status=True))
+            reported.append(status)
+        if status == py_trees.common.Status.FAILURE:
+            tree.timer.cancel()
 
     tree.tick_tock(period_ms=100, post_tick_handler=stop_when_finished)
 

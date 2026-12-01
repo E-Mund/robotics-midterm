@@ -12,7 +12,7 @@ from launch.actions import (
     RegisterEventHandler,
 )
 from launch.conditions import IfCondition
-from launch.event_handlers import OnShutdown
+from launch.event_handlers import OnProcessExit, OnShutdown
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
@@ -20,7 +20,7 @@ import yaml
 
 ROBOTS = {
     "tb3_0": (-2.5, 3.5, 0.0),
-    "tb3_1": (-2.0, -0.5, 0.0),
+    "tb3_1": (1.0, 3.0, 0.0),
 }
 CAMERA_SIZE = (640, 360)
 CAMERA_RATE = 10
@@ -122,30 +122,40 @@ def nav2_nodes(ns: str, params: str) -> list:
 
 
 def robot_nodes(ns: str, teammate: str, pose: list, tmp_dir: str, urdf: str, show: bool) -> list:
+    spawn = Node(
+        package="gazebo_ros",
+        executable="spawn_entity.py",
+        arguments=[
+            "-entity",
+            ns,
+            "-file",
+            namespaced_sdf(ns, tmp_dir),
+            "-robot_namespace",
+            ns,
+            "-timeout",
+            "120",
+            "-x",
+            pose[0],
+            "-y",
+            pose[1],
+            "-z",
+            "0.01",
+            "-Y",
+            pose[2],
+        ],
+        output="screen",
+    )
+    slam = Node(
+        package="slam_toolbox",
+        executable="async_slam_toolbox_node",
+        name="slam_toolbox",
+        namespace=ns,
+        parameters=[robot_params(ns, "slam_template.yaml", tmp_dir)],
+        output="screen",
+    )
     return [
-        Node(
-            package="gazebo_ros",
-            executable="spawn_entity.py",
-            arguments=[
-                "-entity",
-                ns,
-                "-file",
-                namespaced_sdf(ns, tmp_dir),
-                "-robot_namespace",
-                ns,
-                "-timeout",
-                "120",
-                "-x",
-                pose[0],
-                "-y",
-                pose[1],
-                "-z",
-                "0.01",
-                "-Y",
-                pose[2],
-            ],
-            output="screen",
-        ),
+        spawn,
+        RegisterEventHandler(OnProcessExit(target_action=spawn, on_exit=[slam])),
         Node(
             package="robot_state_publisher",
             executable="robot_state_publisher",
@@ -164,14 +174,6 @@ def robot_nodes(ns: str, teammate: str, pose: list, tmp_dir: str, urdf: str, sho
             executable="static_transform_publisher",
             namespace=ns,
             arguments=["--frame-id", "world", "--child-frame-id", f"{ns}/map"],
-            output="screen",
-        ),
-        Node(
-            package="slam_toolbox",
-            executable="async_slam_toolbox_node",
-            name="slam_toolbox",
-            namespace=ns,
-            parameters=[robot_params(ns, "slam_template.yaml", tmp_dir)],
             output="screen",
         ),
         *nav2_nodes(ns, robot_params(ns, "nav2_template.yaml", tmp_dir)),
@@ -193,10 +195,11 @@ def robot_nodes(ns: str, teammate: str, pose: list, tmp_dir: str, urdf: str, sho
                     "map_frame": f"{ns}/map",
                     "camera_frame": f"{ns}/camera_rgb_optical_frame",
                     "odom_frame": f"{ns}/odom",
-                    "max_range": 4.0,
+                    "max_range": 3.0,
                     "max_rate": 2.0,
-                    "confirm_frames": 3,
+                    "confirm_frames": 2,
                     "num_threads": 2,
+                    "refine": True,
                     "show": show,
                 }
             ],

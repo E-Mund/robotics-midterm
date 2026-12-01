@@ -5,19 +5,28 @@
     <TreeNodesModel>
         <Action ID="Check_For_Victim" editable="true">
             <output_port name="found" type="bool"/>
-            <output_port name="location" type="std::string"/>
+            <output_port name="location" type="geometry_msgs::msg::PointStamped"/>
         </Action>
         <Condition ID="Did_Teammate_Find_Victim" editable="true">
             <input_port name="flag" type="bool"/>
         </Condition>
         <Action ID="Explore" editable="true"/>
-        <Action ID="Go_To_Teammate" editable="true"/>
+        <Action ID="Go_To_Teammate" editable="true">
+            <input_port name="goal" type="geometry_msgs::msg::PointStamped"/>
+        </Action>
+        <Action ID="Go_To_Victim" editable="true">
+            <input_port name="goal" type="geometry_msgs::msg::PointStamped"/>
+        </Action>
         <Condition ID="Is_Victim_Found" editable="true">
             <input_port name="flag" type="bool"/>
         </Condition>
         <Action ID="Listen_For_Teammate" editable="true">
-            <input_port name="found" type="bool"/>
+            <output_port name="found" type="bool"/>
+            <output_port name="location" type="geometry_msgs::msg::PointStamped"/>
         </Action>
-        <Action ID="Notify_Teammate" editable="true"/>
+        <Action ID="Notify_Teammate" editable="true">
+            <input_port name="found" type="bool"/>
+            <input_port name="location" type="geometry_msgs::msg::PointStamped"/>
+        </Action>
     </TreeNodesModel>
 </root>

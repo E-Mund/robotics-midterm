@@ -36,6 +36,7 @@ INPUT_SIZE = 640
 CONF_THRESHOLD = 0.5
 NMS_THRESHOLD = 0.45
 CONFIRM_FRAMES = 5
+REFINE_MARGIN = 0.25
 
 
 class HumanDetector(Node):
@@ -75,6 +76,8 @@ class HumanDetector(Node):
         self.odom_frame = self.declare_parameter("odom_frame", "odom").value
         self.max_range = self.declare_parameter("max_range", 8.0).value
         self.max_rate = self.declare_parameter("max_rate", 0.0).value
+        self.refine = self.declare_parameter("refine", False).value
+        self.best_distance = None
         self.confirm_frames = self.declare_parameter("confirm_frames", CONFIRM_FRAMES).value
         cv2.setNumThreads(self.declare_parameter("num_threads", -1).value)
         self.last_processed = None
@@ -165,20 +168,26 @@ class HumanDetector(Node):
             cv2.waitKey(1)
 
     def confirm(self, loc):
-        if self.found:
+        if self.found and not self.refine:
             return
         if loc is None:
             self.recent.clear()
             return
 
         self.recent.append(loc)
+        self.recent = self.recent[-self.confirm_frames:]
         if len(self.recent) < self.confirm_frames:
             return
 
-        x, y = np.mean(self.recent, axis=0)
+        x, y, distance = np.mean(self.recent, axis=0)
+        if self.found and distance > self.best_distance - REFINE_MARGIN:
+            return
+
         self.location_pub.publish(Point(x=float(x), y=float(y), z=0.0))
+        verb = "refined" if self.found else "found"
         self.found = True
-        self.get_logger().info(f"human found at ({x:.2f}, {y:.2f})")
+        self.best_distance = distance
+        self.get_logger().info(f"human {verb} at ({x:.2f}, {y:.2f}) from {distance:.1f} m")
 
     def info_callback(self, msg):
         self.K = np.array(msg.k).reshape(3, 3)
@@ -289,10 +298,11 @@ class HumanDetector(Node):
         t = -cam_pos[2] / direction[2]
         hit = cam_pos + t * direction
 
-        if np.linalg.norm(hit[:2] - cam_pos[:2]) > self.max_range:
+        distance = float(np.linalg.norm(hit[:2] - cam_pos[:2]))
+        if distance > self.max_range:
             return None
 
-        return float(hit[0]), float(hit[1])
+        return float(hit[0]), float(hit[1]), distance
 
 
 def main(args=None):
